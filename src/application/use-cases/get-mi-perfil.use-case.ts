@@ -9,6 +9,7 @@ export interface MiPerfilResult {
   nombre: string | null;
   apellido: string | null;
   email: string;
+  isTemp: boolean;
   ubicacion: {
     pais: { id: number; nombre: string } | null;
     ciudad: string | null;
@@ -23,14 +24,18 @@ export class GetMiPerfilUseCase {
     private readonly ubicacionUsuarioService: UbicacionUsuarioService,
   ) {}
 
-  async execute(idusuario: number): Promise<Result<MiPerfilResult>> {
+  async execute(
+    idusuario: number,
+    isTemp = false,
+  ): Promise<Result<MiPerfilResult>> {
     try {
       const usuario = await this.usuariosService.findById(idusuario);
       if (!usuario) {
         return Result.fail(new NotFoundException('Usuario no encontrado'));
       }
 
-      const ubicacion = await this.ubicacionUsuarioService.obtenerUbicacionOpcional(idusuario);
+      const ubicacion =
+        await this.ubicacionUsuarioService.obtenerUbicacionOpcional(idusuario);
 
       return Result.ok<MiPerfilResult>({
         id: usuario.id,
@@ -38,6 +43,7 @@ export class GetMiPerfilUseCase {
         nombre: usuario.nombre,
         apellido: usuario.apellido,
         email: usuario.email,
+        isTemp: Boolean(isTemp),
         ubicacion: ubicacion
           ? {
               pais: ubicacion.pais ?? null,
