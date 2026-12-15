@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpException, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpException,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import { RegisterUserUseCase } from 'src/application/use-cases/register-user.use-case';
 import { RegisterUserDto } from 'src/application/dto/register-user.dto';
 import { ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -26,173 +36,204 @@ import { GetMiPerfilUseCase } from 'src/application/use-cases/get-mi-perfil.use-
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-    constructor(
-            private registerUseCase: RegisterUserUseCase,
-            private loginUseCase: LoginUserUseCase,
-            private googleUseCase: GoogleUseCase,
-            private forgotPasswordUseCase: ForgotPasswordUseCase,       
-            private verifyResetCodeUseCase: VerifyResetCodeUseCase,    
-            private resetPasswordUseCase: ResetPasswordUseCase,
-            private verifyEmailUseCase: VerifyEmailUseCase,
-            private getMiPerfilUseCase: GetMiPerfilUseCase,
-    ) {}
-    
-    @Post('register')
-    @ApiOperation({ summary: 'Registrar un usuario' })
-    @ApiBody({ type: RegisterUserDto })
-    @ApiResponse({ status: 201, description: 'Usuario registrado correctamente' })
-    @ApiResponse({ status: 400, description: 'Datos inválidos o usuario ya existe' })
-    async register(@Body() dtoUsuario: RegisterUserDto) {
-        const result = await this.registerUseCase.execute(dtoUsuario);
-        if (result.isFailure) {
-            throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
-        }
-        const usuario= result.getValue();
+  constructor(
+    private registerUseCase: RegisterUserUseCase,
+    private loginUseCase: LoginUserUseCase,
+    private googleUseCase: GoogleUseCase,
+    private forgotPasswordUseCase: ForgotPasswordUseCase,
+    private verifyResetCodeUseCase: VerifyResetCodeUseCase,
+    private resetPasswordUseCase: ResetPasswordUseCase,
+    private verifyEmailUseCase: VerifyEmailUseCase,
+    private getMiPerfilUseCase: GetMiPerfilUseCase,
+  ) {}
 
-        return{
-            data: {
-                username: usuario.username,
-                nombre: usuario.nombre,
-                apellido: usuario.apellido,
-                email: usuario.email
-            },
-            message: 'Usuario registrado'
-        };
-        
+  @Post('register')
+  @ApiOperation({ summary: 'Registrar un usuario' })
+  @ApiBody({ type: RegisterUserDto })
+  @ApiResponse({ status: 201, description: 'Usuario registrado correctamente' })
+  @ApiResponse({
+    status: 400,
+    description: 'Datos inválidos o usuario ya existe',
+  })
+  async register(@Body() dtoUsuario: RegisterUserDto) {
+    const result = await this.registerUseCase.execute(dtoUsuario);
+    if (result.isFailure) {
+      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
     }
+    const usuario = result.getValue();
 
-    @ApiOperation({ summary: 'Iniciar sesión' })
-    @ApiResponse({
+    return {
+      data: {
+        username: usuario.username,
+        nombre: usuario.nombre,
+        apellido: usuario.apellido,
+        email: usuario.email,
+      },
+      message: 'Usuario registrado',
+    };
+  }
+
+  @ApiOperation({ summary: 'Iniciar sesión' })
+  @ApiResponse({
     status: 200,
     description: 'Devuelve accessToken JWT',
     schema: {
-        example: {
+      example: {
         accessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
-        },
+      },
     },
-    })
-    @Post('login')
-    @ApiBody({ type: LoginDto })
-    @UseGuards(LocalAuthGuard)
-    async login(@Body() dto:LoginDto, @Req() req, @Res({ passthrough: true }) res: Response) {
-    const result = await this.loginUseCase.execute(req.user);
-    res.cookie('accessToken', result.accessToken, { 
-        httpOnly: true, 
-        sameSite: 'none', 
-        secure: true });
-    return { 
-        message: 'Inicio de sesión exitoso'
-     };
-    }
-    @ApiOperation({ summary: 'Cerrar sesión' })
-    @Post('logout')
-    logout(@Res({ passthrough: true }) res: Response) {
+  })
+  @Post('login')
+  @ApiBody({ type: LoginDto })
+  @UseGuards(LocalAuthGuard)
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.loginUseCase.execute(
+      req.user,
+      Boolean(dto?.isTemp),
+    );
+    res.cookie('accessToken', result.accessToken, {
+      httpOnly: true,
+      sameSite: 'none',
+      secure: true,
+    });
+    return {
+      message: 'Inicio de sesión exitoso',
+    };
+  }
+  @ApiOperation({ summary: 'Cerrar sesión' })
+  @Post('logout')
+  logout(@Res({ passthrough: true }) res: Response) {
     res.clearCookie('accessToken', {
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      path: '/',
+    });
+    return { message: 'Sesión cerrada correctamente' };
+  }
+
+  @UseGuards(jwtAuthGuard)
+  @ApiOperation({
+    summary:
+      'Obtener los datos de la cuenta autenticada, incluyendo su ubicación',
+  })
+  @ApiResponse({ status: 200, description: 'Perfil obtenido con éxito.' })
+  @ApiResponse({ status: 404, description: 'Usuario no encontrado.' })
+  @Get('profile')
+  async profile(@CurrentUser() user: JwtPayload) {
+    const idusuario = Number(user.sub);
+    const result = await this.getMiPerfilUseCase.execute(
+      idusuario,
+      Boolean(user?.isTemp),
+    );
+    if (result.isFailure) {
+      throw new HttpException(result.error.message, HttpStatus.NOT_FOUND);
+    }
+    return result.getValue();
+  }
+
+  @Get('google')
+  @ApiOperation({
+    summary: 'Iniciar flujo de autenticación con Google',
+    description:
+      'Redirige al usuario a la página de inicio de sesión de Google.',
+  })
+  @UseGuards(AuthGuard('google'))
+  googleLogin() {
+    return;
+  }
+
+  @ApiOperation({
+    summary: 'Callback de autenticación de Google',
+    description:
+      'Recibe los datos de Google, genera el JWT y redirige al frontend con la cookie de sesión.',
+  })
+  @Get('google/callback')
+  @UseGuards(AuthGuard('google'))
+  async googleCallback(
+    @Req() req: Request & { user: GoogleLoginDto },
+    @Res() res: Response,
+  ) {
+    try {
+      const result = await this.googleUseCase.execute(req.user);
+      if (result.isFailure) {
+        throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+      }
+      const token = result.getValue();
+      res.cookie('accessToken', token, {
         httpOnly: true,
         secure: true,
         sameSite: 'none',
-        path: '/',
-    }); 
-    return { message: 'Sesión cerrada correctamente' };
+      });
+      return res.redirect(envs.frontendUrl);
+    } catch {
+      throw new HttpException(
+        'Error al iniciar sesión con Google',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
     }
+  }
 
-    @UseGuards(jwtAuthGuard)
-    @ApiOperation({ summary: 'Obtener los datos de la cuenta autenticada, incluyendo su ubicación' })
-    @ApiResponse({ status: 200, description: 'Perfil obtenido con éxito.' })
-    @ApiResponse({ status: 404, description: 'Usuario no encontrado.' })
-    @Get('profile')
-    async profile(@CurrentUser() user: JwtPayload) {
-    const idusuario = Number(user.sub);
-    const result = await this.getMiPerfilUseCase.execute(idusuario);
+  @Post('forgot-password')
+  @ApiOperation({
+    summary: 'Solicitar código de restablecimiento de contraseña',
+  })
+  @ApiBody({ type: ForgotPasswordDto })
+  @ApiResponse({
+    status: 200,
+    description: 'Código enviado si el correo existe',
+  })
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    const result = await this.forgotPasswordUseCase.execute(dto);
     if (result.isFailure) {
-        throw new HttpException(result.error.message, HttpStatus.NOT_FOUND);
+      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
     }
-    return result.getValue();
-    }
-
-    @Get('google')
-    @ApiOperation({ 
-    summary: 'Iniciar flujo de autenticación con Google', 
-    description: 'Redirige al usuario a la página de inicio de sesión de Google.' 
-    })
-    @UseGuards(AuthGuard('google'))
-    googleLogin(){
-        return;
-    }
-
-    @ApiOperation({ 
-    summary: 'Callback de autenticación de Google', 
-    description: 'Recibe los datos de Google, genera el JWT y redirige al frontend con la cookie de sesión.' 
-    })
-    @Get('google/callback')
-    @UseGuards(AuthGuard('google'))
-    async googleCallback(
-    @Req() req: Request & { user: GoogleLoginDto },
-    @Res() res: Response,
-    ) {
-    try {
-        const result = await this.googleUseCase.execute(req.user);
-        if (result.isFailure) {
-            throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
-        }
-        const token = result.getValue();
-        res.cookie('accessToken', token, {
-            httpOnly: true,
-            secure: true,
-            sameSite: 'none'
-        });
-        return res.redirect(envs.frontendUrl);
-    }catch {
-        throw new HttpException('Error al iniciar sesión con Google', HttpStatus.INTERNAL_SERVER_ERROR);
-    }
-    }
-
-    @Post('forgot-password')
-@ApiOperation({ summary: 'Solicitar código de restablecimiento de contraseña' })
-@ApiBody({ type: ForgotPasswordDto })
-@ApiResponse({ status: 200, description: 'Código enviado si el correo existe' })
-async forgotPassword(@Body() dto: ForgotPasswordDto) {
-  const result = await this.forgotPasswordUseCase.execute(dto);
-  if (result.isFailure) {
-    throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+    // Siempre mismo mensaje para no revelar si el email existe
+    return { message: 'Si el correo está registrado, recibirás un código' };
   }
-  // Siempre mismo mensaje para no revelar si el email existe
-  return { message: 'Si el correo está registrado, recibirás un código' };
-}
 
-@Post('verify-reset-code')
-@ApiOperation({ summary: 'Verificar código de restablecimiento' })
-@ApiBody({ type: VerifyResetCodeDto })
-@ApiResponse({ status: 200, description: 'Código válido' })
-async verifyResetCode(@Body() dto: VerifyResetCodeDto) {
-  const result = await this.verifyResetCodeUseCase.execute(dto);
-  if (result.isFailure) {
-    throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+  @Post('verify-reset-code')
+  @ApiOperation({ summary: 'Verificar código de restablecimiento' })
+  @ApiBody({ type: VerifyResetCodeDto })
+  @ApiResponse({ status: 200, description: 'Código válido' })
+  async verifyResetCode(@Body() dto: VerifyResetCodeDto) {
+    const result = await this.verifyResetCodeUseCase.execute(dto);
+    if (result.isFailure) {
+      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+    }
+    return { message: 'Código válido' };
   }
-  return { message: 'Código válido' };
-}
 
-@Post('reset-password')
-@ApiOperation({ summary: 'Restablecer contraseña con código' })
-@ApiBody({ type: ResetPasswordDto })
-@ApiResponse({ status: 200, description: 'Contraseña actualizada correctamente' })
-async resetPassword(@Body() dto: ResetPasswordDto) {
-  const result = await this.resetPasswordUseCase.execute(dto);
-  if (result.isFailure) {
-    throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+  @Post('reset-password')
+  @ApiOperation({ summary: 'Restablecer contraseña con código' })
+  @ApiBody({ type: ResetPasswordDto })
+  @ApiResponse({
+    status: 200,
+    description: 'Contraseña actualizada correctamente',
+  })
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    const result = await this.resetPasswordUseCase.execute(dto);
+    if (result.isFailure) {
+      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+    }
+    return { message: 'Contraseña actualizada correctamente' };
   }
-  return { message: 'Contraseña actualizada correctamente' };
-}
 
-@Post('verify-email')
-@ApiOperation({ summary: 'Verificar correo electrónico con código' })
-@ApiBody({ type: VerifyEmailDto })
-@ApiResponse({ status: 200, description: 'Correo verificado correctamente' })
-async verifyEmail(@Body() dto: VerifyEmailDto) {
-  const result = await this.verifyEmailUseCase.execute(dto);
-  if (result.isFailure) {
-    throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+  @Post('verify-email')
+  @ApiOperation({ summary: 'Verificar correo electrónico con código' })
+  @ApiBody({ type: VerifyEmailDto })
+  @ApiResponse({ status: 200, description: 'Correo verificado correctamente' })
+  async verifyEmail(@Body() dto: VerifyEmailDto) {
+    const result = await this.verifyEmailUseCase.execute(dto);
+    if (result.isFailure) {
+      throw new HttpException(result.error.message, HttpStatus.BAD_REQUEST);
+    }
+    return {
+      message: 'Correo verificado correctamente. Ya puedes iniciar sesión.',
+    };
   }
-  return { message: 'Correo verificado correctamente. Ya puedes iniciar sesión.' };
-}
 }

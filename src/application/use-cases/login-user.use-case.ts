@@ -4,13 +4,20 @@ import { UsuariosService } from 'src/core/services/usuarios/usuarios.service';
 
 @Injectable()
 export class LoginUserUseCase {
-constructor(
+  constructor(
     private readonly authService: AuthService,
-    private readonly usuariosService: UsuariosService
-) {}
-async execute(user:{id:string, email:string, idrol: number}) {
+    private readonly usuariosService: UsuariosService,
+  ) {}
+
+  async execute(
+    user: { id: string; email: string; idrol: number },
+    isTemp = false,
+  ) {
     return {
-        accessToken: this.authService.generateAccessToken(user)
-    }
-}
+      accessToken: this.authService.generateAccessToken({
+        ...user,
+        isTemp: Boolean(isTemp),
+      }),
+    };
+  }
 }

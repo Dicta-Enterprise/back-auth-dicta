@@ -6,7 +6,6 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { apiReference } from '@scalar/nestjs-api-reference';
 import * as cookieParser from 'cookie-parser';
 
-
 async function bootstrap() {
   const logger = new Logger('API');
 
@@ -14,16 +13,12 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
 
   app.use(cookieParser());
-  
-app.enableCors({
-    origin: [
-    'https://localhost:58863',
-    'https://localhost:4200',
-    
-    ],
+
+  app.enableCors({
+    origin: ['http://localhost:4200', 'https://localhost:4200'],
     credentials: true,
-    methods: 'GET,PUT,POST,DELETE,PATCH',
-  }); 
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -32,7 +27,7 @@ app.enableCors({
       transform: true,
     }),
   );
-  
+
   const config = new DocumentBuilder()
     .setTitle('API Universo Dicta')
     .setDescription('API de la aplicacion de universo dicta')
@@ -51,7 +46,7 @@ app.enableCors({
   );
   await app.listen(envs.port);
 
-   logger.log(`API corriendo en http://localhost:${envs.port}/api`);
+  logger.log(`API corriendo en http://localhost:${envs.port}/api`);
   logger.log(`Swagger: http://localhost:${envs.port}/api/swagger`);
   logger.log(`Scalar:  http://localhost:${envs.port}/api/scalar`);
   logger.log(`api corriendo en la bd ${envs.databaseUrl}`);
